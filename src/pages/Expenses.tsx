@@ -6,7 +6,7 @@ import { useExpenses, useCategories, useCategoryRules, useProfiles } from "@/hoo
 import { getFinancialPeriod } from "@/lib/finance-period";
 import { expenseBreakdown, REIMBURSEMENT_INCOME_SOURCE } from "@/lib/finance-calc";
 import { formatETB } from "@/lib/format";
-import { Money, StatHeroCard, Reveal } from "@/components/finance";
+import { Money, StatHeroCard, Reveal, NoteText } from "@/components/finance";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -615,6 +615,7 @@ export default function Expenses() {
                         <SelectTrigger className="h-9 w-full max-w-[12rem] text-sm font-medium"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {categories.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
+                          {!categories.some((c) => c.name === e.category) && <SelectItem value={e.category}>{e.category}</SelectItem>}
                         </SelectContent>
                       </Select>
                     ) : (
@@ -637,9 +638,7 @@ export default function Expenses() {
                     </div>
                     {e.notes && (
                       <div className="mt-1 text-xs text-muted-foreground">
-                        {/^https?:\/\//.test(e.notes) ? (
-                          <a href={e.notes} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">View Receipt</a>
-                        ) : <span className="line-clamp-2">{e.notes}</span>}
+                        <NoteText notes={e.notes} clamp />
                       </div>
                     )}
                   </div>
@@ -811,6 +810,7 @@ export default function Expenses() {
                         <SelectTrigger className="h-8 w-36"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {categories.map((c) => <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>)}
+                          {!categories.some((c) => c.name === e.category) && <SelectItem value={e.category}>{e.category}</SelectItem>}
                         </SelectContent>
                       </Select>
                     ) : (
@@ -821,9 +821,7 @@ export default function Expenses() {
                   <TableCell><PaymentBadge method={e.payment_method} /></TableCell>
                   <TableCell>{getUserName(e.user_id)}</TableCell>
                   <TableCell className="text-muted-foreground text-sm">
-                    {e.notes && /^https?:\/\//.test(e.notes) ? (
-                      <a href={e.notes} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">View Receipt</a>
-                    ) : e.notes}
+                    <NoteText notes={e.notes} />
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-end gap-2">

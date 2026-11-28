@@ -11,9 +11,11 @@ import {
   Landmark,
   RefreshCw,
   UtensilsCrossed,
+  Inbox,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
+import { useInbox } from "@/hooks/useSmsInbox";
 import {
   Sidebar,
   SidebarContent,
@@ -31,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 
 const navItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
+  { title: "Inbox", url: "/inbox", icon: Inbox },
   { title: "Income", url: "/income", icon: TrendingUp },
   { title: "Expenses", url: "/expenses", icon: TrendingDown },
   { title: "Grocery Tracker", url: "/grocery", icon: ShoppingCart },
@@ -45,6 +48,7 @@ const navItems = [
 
 export function AppSidebar() {
   const { profile, role, signOut } = useAuth();
+  const { data: inbox = [] } = useInbox();
 
   return (
     <Sidebar>
@@ -76,6 +80,9 @@ export function AppSidebar() {
                     >
                       <item.icon className="h-4 w-4" />
                       <span>{item.title}</span>
+                      {item.url === "/inbox" && inbox.length > 0 && (
+                        <Badge variant="secondary" className="ml-auto px-1.5 py-0 text-[10px]">{inbox.length}</Badge>
+                      )}
                     </NavLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

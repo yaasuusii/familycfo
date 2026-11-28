@@ -5,5 +5,6 @@ export { DonutStat, type DonutSlice } from "./DonutStat";
 export { TrendArea } from "./TrendArea";
 export { BudgetCategoryCard } from "./BudgetCategoryCard";
 export { ListRow } from "./ListRow";
+export { NoteText } from "./NoteText";
 export { Reveal, SectionHeader, Panel } from "./Section";
 export { NotificationBar, type AlertItem, type AlertSeverity } from "./NotificationBar";

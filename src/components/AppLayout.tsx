@@ -8,6 +8,7 @@ import { useRecurringAutoPost } from "@/hooks/useRecurringAutoPost";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Dashboard",
+  "/inbox": "Inbox",
   "/income": "Income",
   "/expenses": "Expenses",
   "/grocery": "Grocery Tracker",

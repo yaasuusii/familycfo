@@ -7,7 +7,7 @@ import { getFinancialPeriod } from "@/lib/finance-period";
 import { incomeBreakdown, LOAN_INCOME_SOURCE } from "@/lib/finance-calc";
 import { useCreateLoan } from "@/hooks/useLoanData";
 import { formatETB } from "@/lib/format";
-import { Money, StatHeroCard, Reveal } from "@/components/finance";
+import { Money, StatHeroCard, Reveal, NoteText } from "@/components/finance";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -414,9 +414,7 @@ export default function Income() {
                     </div>
                     {i.notes && (
                       <div className="mt-1 text-xs text-muted-foreground">
-                        {/^https?:\/\//.test(i.notes) ? (
-                          <a href={i.notes} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">View Receipt</a>
-                        ) : <span className="line-clamp-2">{i.notes}</span>}
+                        <NoteText notes={i.notes} clamp />
                       </div>
                     )}
                   </div>
@@ -587,9 +585,7 @@ export default function Income() {
                   <TableCell><PaymentBadge method={i.payment_method} /></TableCell>
                   <TableCell>{getUserName(i.user_id)}</TableCell>
                   <TableCell className="text-muted-foreground text-sm">
-                    {i.notes && /^https?:\/\//.test(i.notes) ? (
-                      <a href={i.notes} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">View Receipt</a>
-                    ) : i.notes}
+                    <NoteText notes={i.notes} />
                   </TableCell>
                   <TableCell>
                     {i.user_id === user?.id && (

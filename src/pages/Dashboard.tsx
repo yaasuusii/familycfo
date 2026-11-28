@@ -26,12 +26,14 @@ import { useUpcomingRecurring, useUpcomingRecurringForMonth } from "@/hooks/useR
 import { useMealPlan, useMeals, usePregnancyProfile, getTrimester, getWeekStart, MEAL_TYPES, NUTRIENTS } from "@/hooks/useMealData";
 import { useCachedForecast } from "@/hooks/useFinancialInsights";
 import { SavingsGoalsCard } from "@/components/SavingsGoalsCard";
+import { useInbox } from "@/hooks/useSmsInbox";
+import { splitNote } from "@/lib/sms-import";
 import { formatETB, formatPercent } from "@/lib/format";
 import { getCurrentEthiopianMonth, getEthiopianMonthName } from "@/lib/ethiopian-calendar";
 import {
   TrendingUp, TrendingDown, Wallet, ShoppingCart, PiggyBank, Target,
   AlertTriangle, Landmark, HandCoins, Scale, RefreshCw,
-  UtensilsCrossed, Baby, ChevronRight, ArrowUpRight, Sparkles,
+  UtensilsCrossed, Baby, ChevronRight, ArrowUpRight, Sparkles, Inbox as InboxIcon,
 } from "lucide-react";
 
 const OUTLOOK_BADGE: Record<string, { label: string; cls: string }> = {
@@ -69,6 +71,7 @@ export default function Dashboard() {
   const trimesterInfo = pregnancyProfile?.due_date ? getTrimester(pregnancyProfile.due_date) : null;
 
   const { data: forecastAi } = useCachedForecast();
+  const { data: inbox = [] } = useInbox();
 
   const todayDow = (new Date().getDay() + 6) % 7; // 0=Mon
   const todayMeals = useMemo(() => allMeals.filter((m: any) => m.day_of_week === todayDow), [allMeals, todayDow]);
@@ -252,6 +255,30 @@ export default function Dashboard() {
           <MiniStat label="Projected" amount={projectedRemaining} icon={Target} tint="hsl(var(--info))" />
         </div>
       </Reveal>
+
+      {/* ── Inbox callout: imported payments waiting for a category ── */}
+      {inbox.length > 0 && (
+        <Reveal index={3}>
+          <Link to="/inbox" className="block">
+            <Card className="card-soft lift border-0">
+              <CardContent className="flex items-center gap-3 p-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+                     style={{ background: "color-mix(in oklab, hsl(var(--warning)) 14%, transparent)" }}>
+                  <InboxIcon className="h-5 w-5" style={{ color: "hsl(var(--warning))" }} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-foreground">
+                    {inbox.length} {inbox.length === 1 ? "payment needs" : "payments need"} a category
+                  </p>
+                  <p className="text-xs text-muted-foreground">One tap each — the app remembers your choice</p>
+                </div>
+                <Money amount={inbox.reduce((s, e) => s + Number(e.amount), 0)} className="text-base font-semibold text-foreground" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+              </CardContent>
+            </Card>
+          </Link>
+        </Reveal>
+      )}
 
       {/* ── Pending reimbursement callout ── */}
       {expBd.pendingReimbursable > 0 && (
@@ -453,7 +480,7 @@ export default function Dashboard() {
                     key={e.id}
                     icon={CATEGORY_ICONS[e.category] ?? ShoppingCart}
                     accent="hsl(var(--primary))"
-                    title={e.notes || e.category}
+                    title={splitNote(e.notes).text || e.category}
                     subtitle={e.category}
                     amount={Number(e.amount)}
                     sign="-"

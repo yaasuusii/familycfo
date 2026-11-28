@@ -9,6 +9,7 @@ import { AppLayout } from "@/components/AppLayout";
 import Auth from "@/pages/Auth";
 import ResetPassword from "@/pages/ResetPassword";
 import Dashboard from "@/pages/Dashboard";
+import Inbox from "@/pages/Inbox";
 import Income from "@/pages/Income";
 import Expenses from "@/pages/Expenses";
 import GroceryTracker from "@/pages/GroceryTracker";
@@ -62,6 +63,7 @@ const App = () => (
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route element={<ProtectedRoutes />}>
               <Route path="/" element={<Dashboard />} />
+              <Route path="/inbox" element={<Inbox />} />
               <Route path="/income" element={<Income />} />
               <Route path="/expenses" element={<Expenses />} />
               <Route path="/grocery" element={<GroceryTracker />} />
