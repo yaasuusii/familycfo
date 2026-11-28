@@ -12,6 +12,7 @@ import {
   RefreshCw,
   UtensilsCrossed,
   Inbox,
+  DollarSign,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useAuth } from "@/contexts/AuthContext";
@@ -43,6 +44,7 @@ const navItems = [
   { title: "Recurring", url: "/recurring", icon: RefreshCw },
   { title: "Forecasting", url: "/forecasting", icon: LineChart },
   { title: "Reports", url: "/reports", icon: BarChart3 },
+  { title: "Dollar Book", url: "/dollar-book", icon: DollarSign },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 

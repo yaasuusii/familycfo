@@ -21,6 +21,7 @@ import RecurringTransactions from "@/pages/RecurringTransactions";
 import Reports from "@/pages/Reports";
 import MealPlanner from "@/pages/MealPlanner";
 import SettingsPage from "@/pages/SettingsPage";
+import DollarBook from "@/pages/DollarBook";
 import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -74,6 +75,7 @@ const App = () => (
               <Route path="/recurring" element={<RecurringTransactions />} />
               <Route path="/forecasting" element={<Forecasting />} />
               <Route path="/reports" element={<Reports />} />
+              <Route path="/dollar-book" element={<DollarBook />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<NotFound />} />
