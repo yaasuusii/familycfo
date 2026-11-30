@@ -158,6 +158,141 @@ export type Database = {
         }
         Relationships: []
       }
+      dollar_book_days: {
+        Row: {
+          closing_etb: number | null
+          closing_uncollected_etb: number | null
+          closing_usd: number | null
+          counts: Json
+          created_at: string
+          day: string
+          other_in_etb: number
+          other_note: string | null
+          other_out_etb: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          closing_etb?: number | null
+          closing_uncollected_etb?: number | null
+          closing_usd?: number | null
+          counts?: Json
+          created_at?: string
+          day: string
+          other_in_etb?: number
+          other_note?: string | null
+          other_out_etb?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          closing_etb?: number | null
+          closing_uncollected_etb?: number | null
+          closing_usd?: number | null
+          counts?: Json
+          created_at?: string
+          day?: string
+          other_in_etb?: number
+          other_note?: string | null
+          other_out_etb?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      dollar_book_lots: {
+        Row: {
+          bought_on: string
+          created_at: string
+          created_by: string | null
+          id: string
+          note: string | null
+          rate: number
+          usd: number
+        }
+        Insert: {
+          bought_on: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          rate: number
+          usd: number
+        }
+        Update: {
+          bought_on?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          note?: string | null
+          rate?: number
+          usd?: number
+        }
+        Relationships: []
+      }
+      dollar_book_opening: {
+        Row: {
+          id: boolean
+          opening_etb: number
+          opening_uncollected_etb: number
+          opening_usd: number
+          opening_usd_rate: number | null
+          start_date: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: boolean
+          opening_etb: number
+          opening_uncollected_etb?: number
+          opening_usd: number
+          opening_usd_rate?: number | null
+          start_date: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          opening_etb?: number
+          opening_uncollected_etb?: number
+          opening_usd?: number
+          opening_usd_rate?: number | null
+          start_date?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      dollar_book_services: {
+        Row: {
+          active: boolean
+          created_at: string
+          etb_price: number
+          id: string
+          name: string
+          sort_order: number
+          usd_cost: number
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          etb_price: number
+          id?: string
+          name: string
+          sort_order?: number
+          usd_cost: number
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          etb_price?: number
+          id?: string
+          name?: string
+          sort_order?: number
+          usd_cost?: number
+        }
+        Relationships: []
+      }
       expenses: {
         Row: {
           amount: number
@@ -776,12 +911,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -805,11 +940,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -830,11 +965,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -855,11 +990,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -872,11 +1007,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
