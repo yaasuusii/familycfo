@@ -1,0 +1,17 @@
+DROP POLICY IF EXISTS "Authenticated users can manage meal plans" ON public.meal_plans;
+CREATE POLICY "Household can manage meal plans" ON public.meal_plans FOR ALL TO authenticated USING (public.is_household(auth.uid())) WITH CHECK (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated users can manage meals" ON public.meals;
+CREATE POLICY "Household can manage meals" ON public.meals FOR ALL TO authenticated USING (public.is_household(auth.uid())) WITH CHECK (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated users can manage meal ingredients" ON public.meal_ingredients;
+CREATE POLICY "Household can manage meal ingredients" ON public.meal_ingredients FOR ALL TO authenticated USING (public.is_household(auth.uid())) WITH CHECK (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated users can manage meal nutrition" ON public.meal_nutrition;
+CREATE POLICY "Household can manage meal nutrition" ON public.meal_nutrition FOR ALL TO authenticated USING (public.is_household(auth.uid())) WITH CHECK (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated users can manage market prices" ON public.market_prices;
+CREATE POLICY "Household can manage market prices" ON public.market_prices FOR ALL TO authenticated USING (public.is_household(auth.uid())) WITH CHECK (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated users can view categories" ON public.categories;
+CREATE POLICY "Household can view categories" ON public.categories FOR SELECT TO authenticated USING (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated can read category rules" ON public.category_rules;
+CREATE POLICY "Household can read category rules" ON public.category_rules FOR SELECT TO authenticated USING (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated can read food warnings" ON public.food_warnings;
+CREATE POLICY "Household can read food warnings" ON public.food_warnings FOR SELECT TO authenticated USING (public.is_household(auth.uid()));
+DROP POLICY IF EXISTS "Authenticated users can view roles" ON public.user_roles;
