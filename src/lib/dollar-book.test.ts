@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   computeBook,
   countLines,
+  dayLosses,
+  lossesBetween,
   monthTotals,
   parseAmount,
   periodTotals,
@@ -58,7 +60,7 @@ describe("the worked example — 20 Wafid bookings, 3 not yet paid", () => {
   it("with counts given, expected matches actual: nothing short", () => {
     const counts = countLines(SERVICES, { wafid: 20 });
     const [day] = computeBook({ opening: OPENING, lots: [], sheets: [{ ...example, counts }] }).days;
-    expect(day.expected).toEqual({ etb: 39000, usd: 200, diffEtb: 0, diffUsd: 0 });
+    expect(day.expected).toEqual({ etb: 39000, usd: 200, diffEtb: 0, diffUsd: 0, lostUsd: 0 });
   });
 
   it("with counts given, missing birr shows as short", () => {
@@ -86,7 +88,7 @@ describe("the worked example — 20 Wafid bookings, 3 not yet paid", () => {
     expect(day.costEtb).toBe(25844); // 142 × 182
     expect(day.earnedEtb).toBe(27900);
     expect(day.profitEtb).toBe(2056); // 10 × 130 + 4 × 189
-    expect(day.expected).toEqual({ etb: 27900, usd: 142, diffEtb: 0, diffUsd: 0 });
+    expect(day.expected).toEqual({ etb: 27900, usd: 142, diffEtb: 0, diffUsd: 0, lostUsd: 0 });
   });
 });
 
@@ -271,7 +273,7 @@ describe("blank closing numbers are never assumed", () => {
     expect(days[1].otherIn).toBe(10000);
     expect(days[1].earnedEtb).toBe(39000);
     expect(days[1].profitEtb).toBe(2600);
-    expect(days[1].expected).toEqual({ etb: 39000, usd: 200, diffEtb: 0, diffUsd: 0 });
+    expect(days[1].expected).toEqual({ etb: 39000, usd: 200, diffEtb: 0, diffUsd: 0, lostUsd: 0 });
   });
 
   it("a sheet dated before the start date is flagged, not calculated", () => {
@@ -352,5 +354,84 @@ describe("services", () => {
       { serviceId: "wafid", name: "Wafid", count: 3, usdCost: 10, etbPrice: 1950 },
     ]);
     expect(countLines(SERVICES, {})).toEqual([]);
+  });
+});
+
+describe("lost bookings — paid in dollars, no client money", () => {
+  // 20 Wafid sold, 2 more booked wrong and lost: 220 USD used, birr for 20 only.
+  // Open 1,000 / 30,000 / 0. Close 780 USD / 69,000 ETB / 0 owed.
+  const counts = countLines(SERVICES, { wafid: 20 }, { wafid: 2 });
+  const lossy = sheet("2026-11-02", 780, 69000, 0, { counts });
+
+  it("a count line carries its losses, and losses alone still make a line", () => {
+    expect(counts).toEqual([{ serviceId: "wafid", name: "Wafid", count: 20, usdCost: 10, etbPrice: 1950, lost: 2 }]);
+    expect(countLines(SERVICES, {}, { enjaz: 1 })).toEqual([
+      { serviceId: "enjaz", name: "Enjaz", count: 0, usdCost: 10.5, etbPrice: 2100, lost: 1 },
+    ]);
+    expect(countLines(SERVICES, { wafid: 3 }, { wafid: 0 })).toEqual([
+      { serviceId: "wafid", name: "Wafid", count: 3, usdCost: 10, etbPrice: 1950 },
+    ]);
+  });
+
+  it("the lost dollars are expected to be used, the lost birr is not expected to come in", () => {
+    const [day] = computeBook({ opening: OPENING, lots: [], sheets: [lossy] }).days;
+    expect(day.usdUsed).toBe(220);
+    expect(day.earnedEtb).toBe(39000);
+    expect(day.expected).toEqual({ etb: 39000, usd: 220, diffEtb: 0, diffUsd: 0, lostUsd: 20 });
+    // The loss is already inside the profit: 39,000 − 220 × 182 = −1,040.
+    expect(day.profitEtb).toBe(-1040);
+  });
+
+  it("without the loss typed, the same day shows 20 USD unexplained", () => {
+    const plain = sheet("2026-11-02", 780, 69000, 0, { counts: countLines(SERVICES, { wafid: 20 }) });
+    const [day] = computeBook({ opening: OPENING, lots: [], sheets: [plain] }).days;
+    expect(day.expected?.diffUsd).toBe(20);
+  });
+
+  it("losses with no paid bookings counted give nothing to check against", () => {
+    const only = sheet("2026-11-02", 980, 30000, 0, { counts: countLines(SERVICES, {}, { wafid: 2 }) });
+    const [day] = computeBook({ opening: OPENING, lots: [], sheets: [only] }).days;
+    expect(day.expected).toBeNull();
+    expect(day.profitEtb).toBe(-3640);
+  });
+
+  it("prices a day's losses at the rate of the dollars used that day", () => {
+    const sheets = [lossy];
+    const book = computeBook({ opening: OPENING, lots: [], sheets });
+    expect(dayLosses(sheets, book)).toEqual([{ date: "2026-11-02", count: 2, usd: 20, etb: 3640 }]);
+  });
+
+  it("counts today's losses before the closing numbers are typed", () => {
+    // Today so far: 2 lost, nothing else known. Yesterday: none.
+    const sheets = [
+      sheet("2026-11-02", 800, 63150, 5850),
+      sheet("2026-11-03", null, null, null, { counts: countLines(SERVICES, {}, { wafid: 1, enjaz: 1 }) }),
+    ];
+    const book = computeBook({ opening: OPENING, lots: [], sheets });
+    const losses = dayLosses(sheets, book);
+    // No result for the 3rd yet, so the next dollars' rate (182) prices it.
+    expect(losses).toEqual([{ date: "2026-11-03", count: 2, usd: 20.5, etb: 3731 }]);
+    expect(lossesBetween(losses, "2026-11-03", "2026-11-03").count).toBe(2);
+    expect(lossesBetween(losses, "2026-11-02", "2026-11-02").count).toBe(0);
+  });
+
+  it("a carried-over day's losses are not counted twice", () => {
+    const sheets = [
+      sheet("2026-11-02", null, null, null, { counts: countLines(SERVICES, { wafid: 10 }, { wafid: 1 }) }),
+      sheet("2026-11-03", 780, 69000, 0, { counts: countLines(SERVICES, { wafid: 10 }, { wafid: 1 }) }),
+    ];
+    const book = computeBook({ opening: OPENING, lots: [], sheets });
+    expect(book.days[1].expected).toEqual({ etb: 39000, usd: 220, diffEtb: 0, diffUsd: 0, lostUsd: 20 });
+    const total = lossesBetween(dayLosses(sheets, book), "2026-11-02", "2026-11-08");
+    expect(total).toEqual({ count: 2, usd: 20, etb: 3640, etbIncomplete: false });
+  });
+
+  it("says so when a loss cannot be priced, instead of guessing a rate", () => {
+    const opening: Opening = { ...OPENING, usdRate: null };
+    const sheets = [sheet("2026-11-02", null, null, null, { counts: countLines(SERVICES, {}, { wafid: 1 }) })];
+    const book = computeBook({ opening, lots: [], sheets });
+    const losses = dayLosses(sheets, book);
+    expect(losses).toEqual([{ date: "2026-11-02", count: 1, usd: 10, etb: null }]);
+    expect(lossesBetween(losses, "2026-11-01", "2026-11-30")).toEqual({ count: 1, usd: 10, etb: 0, etbIncomplete: true });
   });
 });

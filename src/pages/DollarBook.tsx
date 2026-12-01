@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { AlertTriangle, ChevronDown, Info, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, Info, Loader2, Minus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -13,16 +13,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Money, Panel, Reveal, SectionHeader } from "@/components/finance";
 import { cn } from "@/lib/utils";
 import {
+  addDays,
   computeBook,
   countLines,
+  dayLosses,
+  lossesBetween,
+  monthEnd,
+  monthStart,
   monthTotals,
   parseAmount,
   periodTotals,
   round2,
   serviceProfit,
+  weekStart,
   weekTotals,
   type CountLine,
+  type DayLoss,
   type DayResult,
+  type LossTotals,
   type DaySheet,
   type Opening,
   type Problem,
@@ -47,6 +55,14 @@ const dayLong = (d: string) => format(parseISO(d), "EEE d MMM yyyy");
 const plain = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const etb = (n: number) => `ETB ${plain(n)}`;
 const usd = (n: number) => `USD ${plain(n)}`;
+
+const bookings = (n: number) => `${plain(n)} ${n === 1 ? "booking" : "bookings"}`;
+
+/** "USD 20 · about ETB 3,640", or dollars only when no rate is known. */
+function lossCost(l: { usd: number; etb: number | null; etbIncomplete?: boolean }): string {
+  if (l.etb == null || l.etbIncomplete) return usd(l.usd);
+  return `${usd(l.usd)} · about ${etb(l.etb)}`;
+}
 
 /** Text was typed but is not a usable number. Blank is fine (it just stays blank). */
 function isBad(text: string, allowNegative = false): boolean {
@@ -135,7 +151,20 @@ function problemText(p: Problem, startDate: string): string {
 
 /* ── The result of one day ── */
 
-function DayResultPanel({ result, startDate }: { result: DayResult | undefined; startDate: string }) {
+function LossLine({ loss, inProfit }: { loss: DayLoss | undefined; inProfit: boolean }) {
+  if (!loss) return null;
+  return (
+    <p className="flex gap-2 text-sm" style={{ color: BAD }} data-testid="day-loss">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <span>
+        Lost: {bookings(loss.count)} · {lossCost(loss)}
+        {inProfit && <span className="text-muted-foreground"> — already taken out of the profit above</span>}
+      </span>
+    </p>
+  );
+}
+
+function DayResultPanel({ result, startDate, loss }: { result: DayResult | undefined; startDate: string; loss?: DayLoss }) {
   if (!result) return null;
 
   if (result.status === "incomplete") {
@@ -145,8 +174,9 @@ function DayResultPanel({ result, startDate }: { result: DayResult | undefined; 
       result.closingUncollected == null ? "birr not collected" : null,
     ].filter(Boolean);
     return (
-      <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground" data-testid="day-result">
-        No profit shown yet. Still blank: {missing.join(", ")}.
+      <div className="space-y-2 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground" data-testid="day-result">
+        <p>No profit shown yet. Still blank: {missing.join(", ")}.</p>
+        <LossLine loss={loss} inProfit={false} />
       </div>
     );
   }
@@ -204,6 +234,8 @@ function DayResultPanel({ result, startDate }: { result: DayResult | undefined; 
         </p>
       ))}
 
+      <LossLine loss={loss} inProfit={profit != null} />
+
       {result.expected && (
         <div className="space-y-1 border-t border-border pt-3 text-sm" data-testid="count-check">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Check against your count</p>
@@ -215,7 +247,7 @@ function DayResultPanel({ result, startDate }: { result: DayResult | undefined; 
             over="over"
           />
           <CheckLine
-            label={`Dollars: should use ${usd(result.expected.usd)}`}
+            label={`Dollars: should use ${usd(result.expected.usd)}${result.expected.lostUsd > 0 ? ` (${usd(result.expected.lostUsd)} of it lost)` : ""}`}
             diff={result.expected.diffUsd}
             unit="USD"
             under="less used"
@@ -239,6 +271,40 @@ function CheckLine({ label, diff, unit, under, over }: { label: string; diff: nu
   );
 }
 
+/* ── Lost bookings: tap + when one happens ── */
+
+function LostStepper({ id, name, value, onChange }: { id: string; name: string; value: string; onChange: (v: string) => void }) {
+  const bad = isBad(value);
+  const n = read(value) ?? 0;
+  const step = (by: number) => {
+    const next = Math.max(0, Math.round(n) + by);
+    onChange(next === 0 ? "" : String(next));
+  };
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <Label htmlFor={id} className="text-sm">{name} lost</Label>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="outline" size="icon" className="h-11 w-11" onClick={() => step(-1)} disabled={n <= 0} aria-label={`One less lost ${name}`}>
+          <Minus className="h-4 w-4" />
+        </Button>
+        <Input
+          id={id}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="0"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={bad}
+          className={cn("tnum h-11 w-16 text-center text-lg", bad && "border-destructive")}
+        />
+        <Button type="button" variant="outline" size="icon" className="h-11 w-11" onClick={() => step(1)} aria-label={`One more lost ${name}`}>
+          <Plus className="h-4 w-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /* ── One day's sheet ── */
 
 type SheetForm = {
@@ -249,6 +315,7 @@ type SheetForm = {
   otherOut: string;
   note: string;
   counts: Record<string, string>;
+  lost: Record<string, string>;
 };
 
 const txt = (n: number | null | undefined) => (n == null || n === 0 ? "" : String(n));
@@ -262,7 +329,8 @@ function formFrom(sheet: DaySheet | undefined): SheetForm {
     otherIn: txt(sheet?.otherIn),
     otherOut: txt(sheet?.otherOut),
     note: sheet?.note ?? "",
-    counts: Object.fromEntries((sheet?.counts ?? []).map((c) => [c.serviceId, String(c.count)])),
+    counts: Object.fromEntries((sheet?.counts ?? []).filter((c) => c.count > 0).map((c) => [c.serviceId, String(c.count)])),
+    lost: Object.fromEntries((sheet?.counts ?? []).filter((c) => (c.lost ?? 0) > 0).map((c) => [c.serviceId, String(c.lost)])),
   };
 }
 
@@ -306,7 +374,11 @@ function DaySheetTab({
 
   const draft: DaySheet = useMemo(() => {
     const typed: Record<string, number | null> = {};
-    for (const s of countable) typed[s.id] = read(form.counts[s.id] ?? "");
+    const typedLost: Record<string, number | null> = {};
+    for (const s of countable) {
+      typed[s.id] = read(form.counts[s.id] ?? "");
+      typedLost[s.id] = read(form.lost[s.id] ?? "");
+    }
     // A count keeps the prices it was first saved with; new counts take today's prices.
     const oldLines = new Map((saved?.counts ?? []).map((c) => [c.serviceId, c]));
     const priced = countable.map((s) => {
@@ -319,7 +391,7 @@ function DaySheetTab({
         etbPrice: old?.etbPrice ?? now?.etbPrice ?? 0,
       };
     });
-    const lines: CountLine[] = countLines(priced, typed);
+    const lines: CountLine[] = countLines(priced, typed, typedLost);
     return {
       date,
       closingUsd: read(form.usd),
@@ -333,14 +405,18 @@ function DaySheetTab({
   }, [form, date, countable, data.services, saved]);
 
   // The result updates as numbers are typed, before anything is saved.
-  const result = useMemo(() => {
+  const { result, loss } = useMemo(() => {
     const sheets = [...data.sheets.filter((s) => s.date !== date), draft];
-    return computeBook({ opening, lots: data.lots, sheets }).days.find((d) => d.date === date);
+    const book = computeBook({ opening, lots: data.lots, sheets });
+    return {
+      result: book.days.find((d) => d.date === date),
+      loss: dayLosses(sheets, book).find((l) => l.date === date),
+    };
   }, [data.sheets, data.lots, opening, draft, date]);
 
   const anyBad =
     isBad(form.usd) || isBad(form.etb, true) || isBad(form.owed) || isBad(form.otherIn) || isBad(form.otherOut) ||
-    countable.some((s) => isBad(form.counts[s.id] ?? ""));
+    countable.some((s) => isBad(form.counts[s.id] ?? "") || isBad(form.lost[s.id] ?? ""));
   const nothingTyped =
     draft.closingUsd == null && draft.closingEtb == null && draft.closingUncollected == null &&
     !draft.otherIn && !draft.otherOut && !draft.note && (draft.counts ?? []).length === 0;
@@ -405,9 +481,28 @@ function DaySheetTab({
             />
           </div>
 
-          <Fold key={`counts-${date}`} title="How many bookings (optional)" open={(saved?.counts ?? []).length > 0}>
+          <div className="space-y-3 rounded-lg border border-border p-3" data-testid="lost-box">
+            <div>
+              <p className="text-sm font-medium text-foreground">Lost bookings</p>
+              <p className="text-xs text-muted-foreground">
+                Paid in dollars but no client pays for it — wrong city or location, or failed after payment.
+              </p>
+            </div>
+            {countable.map((s) => (
+              <LostStepper
+                key={s.id}
+                id={`lost-${s.id}`}
+                name={s.name}
+                value={form.lost[s.id] ?? ""}
+                onChange={(v) => set({ lost: { ...form.lost, [s.id]: v } })}
+              />
+            ))}
+          </div>
+
+          <Fold key={`counts-${date}`} title="How many bookings (optional)" open={(saved?.counts ?? []).some((c) => c.count > 0)}>
             <p className="text-xs text-muted-foreground">
-              If you type a count, the page checks whether the birr and dollars match it.
+              Bookings clients pay for — do not include the lost ones. If you type a count, the page checks whether
+              the birr and dollars match it.
             </p>
             <div className="grid grid-cols-2 gap-3">
               {countable.map((s) => (
@@ -436,7 +531,7 @@ function DaySheetTab({
             </div>
           </Fold>
 
-          <DayResultPanel result={result} startDate={opening.date} />
+          <DayResultPanel result={result} startDate={opening.date} loss={loss} />
 
           <div className="flex items-center gap-2">
             <Button className="h-12 flex-1 text-base" onClick={save} disabled={saving || anyBad || (nothingTyped && !saved)}>
@@ -457,7 +552,7 @@ function DaySheetTab({
 
 /* ── Totals and past days ── */
 
-function TotalTile({ label, totals }: { label: string; totals: Totals }) {
+function TotalTile({ label, totals, loss }: { label: string; totals: Totals; loss: LossTotals }) {
   return (
     <Panel className="p-4">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
@@ -472,11 +567,37 @@ function TotalTile({ label, totals }: { label: string; totals: Totals }) {
         {totals.days === 0 ? "No finished day yet" : `profit · ${totals.days} ${totals.days === 1 ? "day" : "days"}`}
         {totals.daysLeftOut > 0 && ` · ${totals.daysLeftOut} not finished`}
       </p>
+      <p className="mt-1 text-xs" style={{ color: loss.count > 0 ? BAD : undefined }}>
+        {loss.count > 0 ? `${plain(loss.count)} lost · ${lossCost(loss)}` : <span className="text-muted-foreground">No lost bookings</span>}
+      </p>
     </Panel>
   );
 }
 
-function PeriodRows({ title, rows }: { title: string; rows: Totals[] }) {
+/** Today so far, yesterday, this week — the lost-booking count at a glance. */
+function LossStrip({ losses, today }: { losses: DayLoss[]; today: string }) {
+  const yesterday = addDays(today, -1);
+  const cells = [
+    { label: "Today", n: lossesBetween(losses, today, today).count },
+    { label: "Yesterday", n: lossesBetween(losses, yesterday, yesterday).count },
+    { label: "This week", n: lossesBetween(losses, weekStart(today), addDays(weekStart(today), 6)).count },
+  ];
+  return (
+    <Panel className="p-4" >
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Lost bookings</p>
+      <dl className="mt-2 grid grid-cols-3 gap-2" data-testid="loss-strip">
+        {cells.map((c) => (
+          <div key={c.label}>
+            <dt className="text-xs text-muted-foreground">{c.label}</dt>
+            <dd className="tnum font-display text-2xl" style={{ color: c.n > 0 ? BAD : undefined }}>{plain(c.n)}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  );
+}
+
+function PeriodRows({ title, rows, losses }: { title: string; rows: Totals[]; losses: DayLoss[] }) {
   if (rows.length === 0) return null;
   return (
     <Panel padded={false} className="overflow-hidden">
@@ -491,6 +612,9 @@ function PeriodRows({ title, rows }: { title: string; rows: Totals[] }) {
               <p className="tnum text-xs text-muted-foreground">
                 {t.days} {t.days === 1 ? "day" : "days"} · {usd(t.usdUsed)} used · earned {etb(t.earnedEtb)}
                 {t.daysLeftOut > 0 && ` · ${t.daysLeftOut} not finished`}
+                {lossesBetween(losses, t.from, t.to).count > 0 && (
+                  <span style={{ color: BAD }}> · {plain(lossesBetween(losses, t.from, t.to).count)} lost</span>
+                )}
               </p>
             </div>
             <Money amount={t.profitEtb} hideCents className="shrink-0 text-sm font-semibold text-foreground" />
@@ -501,8 +625,9 @@ function PeriodRows({ title, rows }: { title: string; rows: Totals[] }) {
   );
 }
 
-function PastDaysTab({ days, onOpen }: { days: DayResult[]; onOpen: (date: string) => void }) {
+function PastDaysTab({ days, losses, onOpen }: { days: DayResult[]; losses: DayLoss[]; onOpen: (date: string) => void }) {
   const newest = [...days].reverse();
+  const lostOn = new Map(losses.map((l) => [l.date, l.count]));
   return (
     <div className="space-y-4">
       <Panel padded={false} className="overflow-hidden">
@@ -524,6 +649,7 @@ function PastDaysTab({ days, onOpen }: { days: DayResult[]; onOpen: (date: strin
                     {d.usdUsed == null ? "Closing numbers missing" : `${usd(d.usdUsed)} used · earned ${etb(d.earnedEtb ?? 0)}`}
                     {d.expected && Math.abs(d.expected.diffEtb) >= 0.005 &&
                       ` · ${etb(Math.abs(d.expected.diffEtb))} ${d.expected.diffEtb < 0 ? "short" : "over"}`}
+                    {lostOn.has(d.date) && <span style={{ color: BAD }}> · {plain(lostOn.get(d.date) ?? 0)} lost</span>}
                   </p>
                 </div>
                 {d.status === "ok" && d.profitEtb != null ? (
@@ -538,8 +664,8 @@ function PastDaysTab({ days, onOpen }: { days: DayResult[]; onOpen: (date: strin
           </div>
         )}
       </Panel>
-      <PeriodRows title="Weeks" rows={periodTotals(days, "week").slice(0, 8)} />
-      <PeriodRows title="Months" rows={periodTotals(days, "month").slice(0, 12)} />
+      <PeriodRows title="Weeks" rows={periodTotals(days, "week").slice(0, 8)} losses={losses} />
+      <PeriodRows title="Months" rows={periodTotals(days, "month").slice(0, 12)} losses={losses} />
     </div>
   );
 }
@@ -837,6 +963,7 @@ export default function DollarBook() {
     () => (data.opening ? computeBook({ opening: data.opening, lots: data.lots, sheets: data.sheets }) : null),
     [data],
   );
+  const losses = useMemo(() => (book ? dayLosses(data.sheets, book) : []), [data.sheets, book]);
 
   if (mode === "loading") {
     return (
@@ -888,9 +1015,21 @@ export default function DollarBook() {
         <>
           <Reveal index={1}>
             <div className="grid grid-cols-2 gap-3">
-              <TotalTile label="This week" totals={weekTotals(book.days, today)} />
-              <TotalTile label="This month" totals={monthTotals(book.days, today)} />
+              <TotalTile
+                label="This week"
+                totals={weekTotals(book.days, today)}
+                loss={lossesBetween(losses, weekStart(today), addDays(weekStart(today), 6))}
+              />
+              <TotalTile
+                label="This month"
+                totals={monthTotals(book.days, today)}
+                loss={lossesBetween(losses, monthStart(today), monthEnd(today))}
+              />
             </div>
+          </Reveal>
+
+          <Reveal index={1}>
+            <LossStrip losses={losses} today={today} />
           </Reveal>
 
           <Tabs value={tab} onValueChange={setTab}>
@@ -908,6 +1047,7 @@ export default function DollarBook() {
             <TabsContent value="past" className="mt-4">
               <PastDaysTab
                 days={book.days}
+                losses={losses}
                 onOpen={(d) => {
                   setDate(d);
                   setTab("day");

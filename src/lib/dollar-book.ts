@@ -12,6 +12,11 @@
 //              + etb_paid_for_dollars - other_money_in + other_money_out
 //   profit_etb = earned_etb - cost_etb
 //
+// A lost booking is one the business paid dollars for that no client pays
+// for: booked with the wrong city or location, or failed after payment. Its
+// dollars are already inside usd_used, so it is already inside the profit;
+// counting losses only says how many there were and what they cost.
+//
 // Nothing here touches the family income/expense totals.
 
 /** A date as "YYYY-MM-DD". */
@@ -40,6 +45,8 @@ export interface CountLine {
   count: number;
   usdCost: number;
   etbPrice: number;
+  /** Bookings paid for in dollars that no client pays for. Left out when none. */
+  lost?: number;
 }
 
 /** What was typed for one day. A closing number left blank is null. */
@@ -84,6 +91,8 @@ export interface Expected {
   diffEtb: number;
   /** used − expected dollars. Positive = more dollars used than the counts explain. */
   diffUsd: number;
+  /** Part of `usd` that went on lost bookings. */
+  lostUsd: number;
 }
 
 export interface DayResult {
@@ -184,16 +193,24 @@ export function monthEnd(date: ISODate): ISODate {
   return fromUTC(d);
 }
 
-/** Turn typed counts into count lines, snapshotting each service's prices. */
+/**
+ * Turn typed counts into count lines, snapshotting each service's prices.
+ * `lost` is how many of that service were paid for with nothing coming back;
+ * a service with losses but no paid bookings still gets a line.
+ */
 export function countLines(
   services: Service[],
   counts: Record<string, number | null | undefined>,
+  lost: Record<string, number | null | undefined> = {},
 ): CountLine[] {
   const lines: CountLine[] = [];
   for (const s of services) {
-    const count = counts[s.id];
-    if (count == null || !(count > 0)) continue;
-    lines.push({ serviceId: s.id, name: s.name, count, usdCost: s.usdCost, etbPrice: s.etbPrice });
+    const count = Math.max(counts[s.id] ?? 0, 0);
+    const gone = Math.max(lost[s.id] ?? 0, 0);
+    if (!(count > 0) && !(gone > 0)) continue;
+    const line: CountLine = { serviceId: s.id, name: s.name, count, usdCost: s.usdCost, etbPrice: s.etbPrice };
+    if (gone > 0) line.lost = gone;
+    lines.push(line);
   }
   return lines;
 }
@@ -339,7 +356,7 @@ export function computeBook(input: {
 
     const totalIn = round2(carry.otherIn + otherIn);
     const totalOut = round2(carry.otherOut + otherOut);
-    const lines = [...carry.counts, ...(sheet.counts ?? [])].filter((l) => l.count > 0);
+    const lines = [...carry.counts, ...(sheet.counts ?? [])].filter((l) => l.count > 0 || (l.lost ?? 0) > 0);
 
     const usdUsed = round2(prev.usd + bought.usd - closingUsd);
     const earnedEtb = round2(
@@ -361,10 +378,14 @@ export function computeBook(input: {
     }
 
     let expected: Expected | null = null;
-    if (lines.length > 0) {
+    // Only check against a count when paid bookings were counted; losses
+    // alone say nothing about how much birr should have come in.
+    if (lines.some((l) => l.count > 0)) {
       const etb = round2(lines.reduce((s, l) => s + l.count * l.etbPrice, 0));
-      const usd = round2(lines.reduce((s, l) => s + l.count * l.usdCost, 0));
-      expected = { etb, usd, diffEtb: round2(earnedEtb - etb), diffUsd: round2(usdUsed - usd) };
+      // A lost booking brings no birr but its dollars were still spent.
+      const lostUsd = round2(lines.reduce((s, l) => s + (l.lost ?? 0) * l.usdCost, 0));
+      const usd = round2(lines.reduce((s, l) => s + l.count * l.usdCost, 0) + lostUsd);
+      expected = { etb, usd, diffEtb: round2(earnedEtb - etb), diffUsd: round2(usdUsed - usd), lostUsd };
     }
 
     days.push({
@@ -430,4 +451,63 @@ export function periodTotals(days: DayResult[], period: "week" | "month"): Total
   return [...starts]
     .sort((a, b) => b.localeCompare(a))
     .map((s) => (period === "week" ? weekTotals(days, s) : monthTotals(days, s)));
+}
+
+// ---------------------------------------------------------------------------
+// Lost bookings
+
+/** Lost bookings typed for one day. */
+export interface DayLoss {
+  date: ISODate;
+  /** How many bookings were lost. */
+  count: number;
+  /** Dollars spent on them. */
+  usd: number;
+  /** Their cost in birr; null when no dollar rate is known for that day. */
+  etb: number | null;
+}
+
+export interface LossTotals {
+  count: number;
+  usd: number;
+  /** Birr cost of the losses whose rate is known. */
+  etb: number;
+  /** True when some losses could not be priced, so `etb` is too low. */
+  etbIncomplete: boolean;
+}
+
+/**
+ * Lost bookings per day, straight from what was typed — so a day whose closing
+ * numbers are still blank is counted as soon as its losses are saved.
+ *
+ * Birr cost uses the rate of the dollars actually used that day; for a day not
+ * calculated yet it uses the rate of the dollars that will be used next.
+ */
+export function dayLosses(sheets: DaySheet[], book: Book): DayLoss[] {
+  const losses: DayLoss[] = [];
+  for (const sheet of sheets) {
+    const lines = (sheet.counts ?? []).filter((l) => (l.lost ?? 0) > 0);
+    if (lines.length === 0) continue;
+    const count = lines.reduce((s, l) => s + (l.lost ?? 0), 0);
+    const usd = round2(lines.reduce((s, l) => s + (l.lost ?? 0) * l.usdCost, 0));
+    const day = book.days.find(
+      (d) => d.coversFrom <= sheet.date && sheet.date <= d.date && d.costEtb != null && (d.usdUsed ?? 0) > EPS,
+    );
+    const rate = day ? (day.costEtb as number) / (day.usdUsed as number) : book.currentRate;
+    losses.push({ date: sheet.date, count, usd, etb: rate == null ? null : round2(usd * rate) });
+  }
+  return losses.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Sum the losses between two dates (both included). */
+export function lossesBetween(losses: DayLoss[], from: ISODate, to: ISODate): LossTotals {
+  const t: LossTotals = { count: 0, usd: 0, etb: 0, etbIncomplete: false };
+  for (const l of losses) {
+    if (l.date < from || l.date > to) continue;
+    t.count += l.count;
+    t.usd = round2(t.usd + l.usd);
+    if (l.etb == null) t.etbIncomplete = true;
+    else t.etb = round2(t.etb + l.etb);
+  }
+  return t;
 }

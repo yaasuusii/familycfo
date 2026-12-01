@@ -85,6 +85,45 @@ describe("Dollar book page", () => {
     expect(screen.getByTestId("count-check")).toHaveTextContent("ETB 200 short");
   });
 
+  it("lost bookings are counted the moment they are tapped, before any closing number", async () => {
+    await ready();
+    const strip = () => screen.getByTestId("loss-strip");
+    expect(strip()).toHaveTextContent("Today0Yesterday0This week0");
+
+    fireEvent.click(screen.getByRole("button", { name: "One more lost Wafid" }));
+    fireEvent.click(screen.getByRole("button", { name: "One more lost Wafid" }));
+    expect(screen.getByLabelText("Wafid lost")).toHaveValue("2");
+    // Priced at the practice rate of 182: 2 × 10 USD = 20 USD = 3,640 birr.
+    expect(screen.getByTestId("day-loss")).toHaveTextContent("Lost: 2 bookings · USD 20 · about ETB 3,640");
+    expect(screen.getByTestId("day-result")).toHaveTextContent("No profit shown yet");
+
+    // Losses alone are enough to save the day.
+    fireEvent.click(screen.getByRole("button", { name: "Save (practice only)" }));
+    await waitFor(() => expect(strip()).toHaveTextContent("Today2Yesterday0This week2"));
+    expect(screen.getAllByText("2 lost · USD 20 · about ETB 3,640")).toHaveLength(2);
+
+    // One was a mistake: take it back.
+    fireEvent.click(screen.getByRole("button", { name: "One less lost Wafid" }));
+    expect(screen.getByTestId("day-loss")).toHaveTextContent("Lost: 1 booking · USD 10 · about ETB 1,820");
+  });
+
+  it("a finished day explains the lost dollars and says the loss is inside the profit", async () => {
+    await ready();
+    // 20 sold and paid, 2 lost: 220 USD used, birr for 20 only.
+    type("Dollars left (USD)", "780");
+    type("Birr in hand (ETB)", "69000");
+    type("Birr not collected yet (ETB)", "0");
+    type("Wafid lost", "2");
+    fireEvent.click(screen.getByText("How many bookings (optional)"));
+    type("Wafid", "20");
+
+    expect(screen.getByTestId("profit")).toHaveTextContent("1,040");
+    const check = screen.getByTestId("count-check");
+    expect(check).toHaveTextContent("Dollars: should use USD 220 (USD 20 of it lost)");
+    expect(check).not.toHaveTextContent("more used");
+    expect(screen.getByTestId("day-loss")).toHaveTextContent("already taken out of the profit above");
+  });
+
   it("text that is not a number is flagged and blocks saving", async () => {
     await ready();
     type("Dollars left (USD)", "8oo");

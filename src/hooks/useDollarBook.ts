@@ -143,6 +143,8 @@ async function fetchBook(): Promise<BookData | "missing"> {
             count: Number(c.count),
             usdCost: Number(c.usd_cost),
             etbPrice: Number(c.etb_price),
+            // Older rows have no "lost"; none means zero.
+            ...(Number(c.lost) > 0 ? { lost: Number(c.lost) } : {}),
           }),
         ),
       })),
@@ -235,6 +237,7 @@ export function useDollarBook(): BookStore {
                 count: c.count,
                 usd_cost: c.usdCost,
                 etb_price: c.etbPrice,
+                lost: c.lost ?? 0,
               })),
             },
             { onConflict: "day" },
